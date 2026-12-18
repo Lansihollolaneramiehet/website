@@ -17,3 +17,18 @@ Azure Static Web Appsin `maja-admin`-rooli myönnetään vain Suvin varmennetull
 ## Testaus ja tunnetut riskit
 
 `node --test api/test/*.test.js` testaa laskentasäännöt. Todellista Azure Table Storage -integraatiota tai Graph-lähetystä ei ole testattu. Azure Table -transaktioiden rajat ja ETag-kilpailutilanteet on testattava Azurite-/Azure-integraatiotesteillä. Graphin `sendMail` ei tarjoa idempotenssiavainta; jonon tilan tallennuksen epäonnistuminen voi aiheuttaa kaksoisviestin. Varmistettava myös oikea sähköpostiosoitteen omistus, julkisen lomakkeen bottisuojaus ja tietosuojaselosteen varausrekisteriosuus. Koodia ei tule julkaista tuotantoon ennen näitä tarkistuksia.
+
+
+## Viimeisimmät backend-korjaukset (18.12.2026)
+
+- Varausten päivitykset käyttävät Azure Table Storage -transaktioissa ETag-ehtoa (optimistinen lukitus), jotta kaksi samanaikaista hyväksyntää/peruutusta ei saa hiljaisesti ylikirjoittaa toisiaan.
+- Token-sivuille on lisätty `no-referrer`-käytäntö.
+- Sähköpostijonon käsittelijä varaa viestin ETagilla ennen Graph-kutsua. Epäselvä toimitus jää `sending`-tilaan; käsittelijä voi tarkistaa tilanteen suojatun `GET /api/admin/mail-queue` -rajapinnan kautta ja ratkaista sen `POST /api/admin/resolve-mail` -rajapinnalla. Manuaalinen uudelleenlähetys edellyttää toimituksen tarkistamista, eikä tapahdu automaattisesti.
+- Aiemmin vahvistettuja Lihanjaon, Suvin ja LHE Jahdin asetuksia ei ole muutettu.
+
+## Käyttöönoton todelliset esteet
+
+- Tässä ympäristössä ei ole pääsyä Azure Table Storageen eikä laskutuspostilaatikon rajattuun Microsoft Graph Mail.Send -sovellusoikeuteen. **Täyttä E2E-testausta ei voi väittää tehdyksi.**
+- Uutta backend-versiota ei ole viety GitHubiin; aiempi `feature/majan-varaus`-haaran commit `afae004` sisältää aiemman version. Muutoksia ei saa yhdistää tuotantoon ennen kuin backend ja sähköpostiasetukset ovat oikeasti testattu.
+- Julkinen varauslomake tarvitsee ennen avaamista palvelinpuolisen bottisuojan/rajoituksen ja tietosuojaselosteen päivityksen.
+- Sähköpostijonon manuaalisen selvityksen käyttöliittymä on vielä viimeisteltävä; suojattu API on toteutettu.
