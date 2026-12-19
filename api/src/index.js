@@ -6,8 +6,9 @@ import {sendMail} from './mail.js';
 const now=()=>new Date().toISOString();
 const reply=(status,body)=>({status,jsonBody:body,headers:{'Cache-Control':'no-store'}});
 const safe=fn=>async(req,ctx)=>{try{await setup();return await fn(req,ctx)}catch(e){ctx.error('Booking request failed',e.message);return reply(e.statusCode===409?409:503,{error:e.statusCode===409?'Ajankohta ei ole enää vapaa':'Palvelu ei ole käytettävissä'})}};
-const admin=req=>{try{const raw=req.headers.get('x-ms-client-principal');if(!raw)return false;const p=JSON.parse(Buffer.from(raw,'base64').toString('utf8'));return p.userRoles?.includes('maja-admin')===true&&Boolean(p.userId)}catch{return false}};
+const admin=req=>{try{const raw=req.headers.get('x-ms-client-principal');if(!raw)return false;const p=JSON.parse(Buffer.from(raw,'base64').toString('utf8'));return p.userRoles?.includes('maja_admin')===true&&Boolean(p.userId)}catch{return false}};
 const publicRecord=r=>({id:r.rowKey.slice(2),start:r.start,end:r.end,status:r.status,name:r.name,email:r.email,phone:r.phone,notes:r.notes,priceCents:r.priceCents||0});
+const adminBookingLink=bookingId=>{const base=process.env.PUBLIC_BASE_URL;if(!base||!/^https:\/\//.test(base))throw Error('Missing public base URL');return `${base.replace(/\/$/,'')}/kasittele-varauksia.html?id=${encodeURIComponent(bookingId)}`};
 
 // Managed Static Web Apps Functions support HTTP triggers only. Each HTTP operation
 // delivers only messages created by that operation; it never drains the entire queue.
@@ -36,7 +37,7 @@ app.http('reservations',{route:'reservations',methods:['POST'],authLevel:'anonym
  if(Number(req.headers.get('content-length')||0)>6000)return reply(413,{error:'Liian suuri pyyntö'});
  let p;try{p=validateRequest(await req.json())}catch{return reply(400,{error:'Tarkista yhteystiedot ja ajankohta'})}
  const uuid=id(),r={...key(uuid),start:p.start,end:p.end,name:p.name,email:p.email,phone:p.phone,party:p.party,notes:p.notes,status:'requested',createdAt:now()};
- const mail=outbox(ADMIN_MAIL,'Uusi majan varauspyyntö',`Varausnumero ${uuid}\n${p.start} - ${p.end}\nVaraaja: ${p.name}\nSähköposti: ${p.email}\nPuhelin: ${p.phone}\nLisätiedot: ${p.notes}\nKäsittele pyyntö kirjautumalla seuran varausjärjestelmään.`);
+ const mail=outbox(ADMIN_MAIL,'Uusi majan varauspyyntö',`Varausnumero ${uuid}\n${p.start} - ${p.end}\nVaraaja: ${p.name}\nSähköposti: ${p.email}\nPuhelin: ${p.phone}\nLisätiedot: ${p.notes}\nKäsittele varaus: ${adminBookingLink(uuid)}\nKirjaudu hyväksyjäksi kutsutulla Microsoft-tunnuksella.`);
  await createRequest(r,p.nights,mail);
  const [delivery]=await deliverCreated([mail],ctx);
  return reply(201,{id:uuid,notificationStatus:delivery==='sent'?'sent':'needs-attention'});
