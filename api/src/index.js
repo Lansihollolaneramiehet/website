@@ -42,8 +42,8 @@ app.http('reservations',{route:'reservations',methods:['POST'],authLevel:'anonym
  const [delivery]=await deliverCreated([mail],ctx);
  return reply(201,{id:uuid,notificationStatus:delivery==='sent'?'sent':'needs-attention'});
 })});
-app.http('adminList',{route:'admin/reservations',methods:['GET'],authLevel:'anonymous',handler:safe(async req=>admin(req)?reply(200,{reservations:(await allBookings()).map(publicRecord)}):reply(403,{error:'Ei käyttöoikeutta'}))});
-app.http('adminDecision',{route:'admin/decision',methods:['POST'],authLevel:'anonymous',handler:safe(async(req,ctx)=>{
+app.http('adminList',{route:'maja-admin-reservations',methods:['GET'],authLevel:'anonymous',handler:safe(async req=>admin(req)?reply(200,{reservations:(await allBookings()).map(publicRecord)}):reply(403,{error:'Ei käyttöoikeutta'}))});
+app.http('adminDecision',{route:'maja-admin-decision',methods:['POST'],authLevel:'anonymous',handler:safe(async(req,ctx)=>{
  if(!admin(req))return reply(403,{error:'Ei käyttöoikeutta'});
  const p=await req.json();if(typeof p.id!=='string'||!/^[-a-f0-9]{36}$/i.test(p.id))return reply(400,{error:'Virheellinen varausnumero'});
  const r=await get(p.id);if(r.status!=='requested')return reply(409,{error:'Pyyntö on jo käsitelty'});
@@ -80,12 +80,12 @@ app.http('cancel',{route:'cancel',methods:['POST'],authLevel:'anonymous',handler
  await transaction([updateAction(r),...ops,['create',mail],['create',receipt]]);
  const deliveries=await deliverCreated([mail,receipt],ctx);return reply(200,{feeCents:amount,notificationStatus:deliveries});
 })});
-app.http('adminMailQueue',{route:'admin/mail-queue',methods:['GET'],authLevel:'anonymous',handler:safe(async req=>{
+app.http('adminMailQueue',{route:'maja-admin-mail-queue',methods:['GET'],authLevel:'anonymous',handler:safe(async req=>{
  if(!admin(req))return reply(403,{error:'Ei käyttöoikeutta'});
  const messages=[];for await(const m of db().listEntities({queryOptions:{filter:"PartitionKey eq 'BOOK'"}}))if(m.rowKey.startsWith('M_')&&m.status!=='sent')messages.push({id:m.rowKey,status:m.status,attempts:m.attempts,to:m.to,subject:m.subject,claimedAt:m.claimedAt||null});
  return reply(200,{messages});
 })});
-app.http('adminResolveMail',{route:'admin/resolve-mail',methods:['POST'],authLevel:'anonymous',handler:safe(async(req,ctx)=>{
+app.http('adminResolveMail',{route:'maja-admin-resolve-mail',methods:['POST'],authLevel:'anonymous',handler:safe(async(req,ctx)=>{
  if(!admin(req))return reply(403,{error:'Ei käyttöoikeutta'});
  const p=await req.json();if(typeof p.id!=='string'||!/^M_[0-9a-f-]{36}$/.test(p.id)||!['mark-sent','retry'].includes(p.action))return reply(400,{error:'Virheellinen pyyntö'});
  const m=await db().getEntity('BOOK',p.id);if(m.status!=='sending')return reply(409,{error:'Vain epäselvä lähetys voidaan selvittää'});
@@ -96,7 +96,7 @@ app.http('adminResolveMail',{route:'admin/resolve-mail',methods:['POST'],authLev
 })});
 // HTTP-only replacement for the old timer: manual admin processing of existing queued
 // messages. This endpoint never sends messages already marked 'sending' or 'sent'.
-app.http('adminSendQueued',{route:'admin/send-queued',methods:['POST'],authLevel:'anonymous',handler:safe(async(req,ctx)=>{
+app.http('adminSendQueued',{route:'maja-admin-send-queued',methods:['POST'],authLevel:'anonymous',handler:safe(async(req,ctx)=>{
  if(!admin(req))return reply(403,{error:'Ei käyttöoikeutta'});
  const messages=[];for await(const m of db().listEntities({queryOptions:{filter:"PartitionKey eq 'BOOK'"}}))if(m.rowKey.startsWith('M_')&&m.status==='queued')messages.push(m.rowKey);
  const results=[];for(const messageId of messages.slice(0,25))results.push({id:messageId,status:await deliver(messageId,ctx)});
@@ -104,7 +104,7 @@ app.http('adminSendQueued',{route:'admin/send-queued',methods:['POST'],authLevel
 })});
 // Offer expiration is invoked by an authorized HTTP request; managed SWA Functions
 // cannot run a timer trigger. This endpoint is not called automatically.
-app.http('adminExpireOffers',{route:'admin/expire-offers',methods:['POST'],authLevel:'anonymous',handler:safe(async(req,ctx)=>{
+app.http('adminExpireOffers',{route:'maja-admin-expire-offers',methods:['POST'],authLevel:'anonymous',handler:safe(async(req,ctx)=>{
  if(!admin(req))return reply(403,{error:'Ei käyttöoikeutta'});
  let expired=0;for(const r of await allBookings()){
   if(r.status!=='offered'||r.offerExpires>=now())continue;
